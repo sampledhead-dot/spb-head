@@ -14,6 +14,7 @@ Tres archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`. `s
 3. Estructura de tres archivos + versión standalone para pruebas locales.
 
 ## Historial
+- **26.12.0** (01-12-2026): **versión común de Sampled Head.** Todas las apps (web, escritorio, plataforma, Android y portal) llevan el mismo número AA.MM.N y avanza en todas con cada entrega (`SH-apps/scripts/version.py --next`). Los plugins VST y MPC siguen con su número.
 - **v18** (01-12-2026): soltar un audio en cualquier sitio de la app lo carga (antes solo en la zona/pad; fuera, el navegador abría el archivo y te sacaba de la app).
 - **v17** (01-12-2026): «🔗 Cargar enlace» debajo de la zona de arrastre (caja `SH.media.box`, sh-core 1.7.0): YouTube, SoundCloud, Bandcamp… en escritorio (yt-dlp) y Android (NewPipeExtractor). Probado en Chrome con el puente de escritorio y el de Android simulados; sin probar en el programa ni en el móvil reales.
 - **v16** (28-11-2026): icono nuevo con el estilo del logo de Sampled Head (círculo naranja con sombra, aparato en crema con huecos naranjas y pegatina negra inclinada con el nombre), como FuzzHead, GlitchHead y TapeHead. Archivos `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` y `favicon-32.png` (los iconos ya no van incrustados en base64 en el HTML ni en el manifiesto). Fuente: `gen.py` del chat (SVG → PNG con Chrome).
