@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v16';
+const VERSION = 'v17';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -150,6 +150,7 @@ if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
 /* ---------------------------------------------------------------- subida */
 const drop = $('#drop'), fileIn = $('#file');
 drop.addEventListener('click', () => fileIn.click());
+try { SH.media.box('#urlbox', { target: '#file', label: '🔗 Cargar enlace' }); } catch (e) { }   // v17: YouTube, SoundCloud… (SH.media)
 drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } });
 ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));

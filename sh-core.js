@@ -23,7 +23,7 @@
 (function (G) {
   'use strict';
   if (G.SH && G.SH.core) return;
-  const VERSION = '1.5.0';
+  const VERSION = '1.7.0';
   const BASE = 'https://sampledhead-dot.github.io/';
   const D = G.shDesktop || null;                 // API del envoltorio de escritorio (preload), si existe
 
@@ -808,9 +808,157 @@
     return M;
   };
 
+  /* ---------- 1.6.0: Melodee (firmware alternativo de la MPC Sample) conectada por USB-C ----------
+     Mientras Melodee está en marcha la MPC es una página web en http://192.168.155.1 (o http://melodee.local):
+     GET /status · GET /list?path= · POST /mkdir?path=&name= · POST /upload?path=&name= (cuerpo = el archivo).
+     La web de github.io no puede llamarla (http sin cifrar y sin CORS): lo hacen el programa de escritorio (shDesktop.net)
+     y las apps Android (SHNet). Subir nunca sustituye nada: si el nombre ya existe, Melodee pone otro. */
+  const netWait = new Map();
+  G.__shNetEv = function (id, status, b) {
+    const r = netWait.get(id); if (!r) return; netWait.delete(id);
+    let text = ''; try { const bin = atob(b || ''), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); text = new TextDecoder().decode(u); } catch (e) { }
+    r({ status, text });
+  };
+  const melodee = {
+    HOSTS: ['192.168.155.1', 'melodee.local'], host: null,
+    can() { return !!(D && D.net && D.net.req) || !!(G.SHNet && G.SHNet.begin); },
+    howTo: 'Desde el navegador no se puede enviar directo a Melodee. Usa el programa SampledHead (Mac/Windows) o la app de Android, '
+      + 'o descarga el zip, abre http://melodee.local con la MPC conectada por USB-C (pestaña Files) y súbelo, o cópialo en la tarjeta SD.',
+    _raw(method, url, bytes) {
+      if (D && D.net && D.net.req) return D.net.req(method, url, bytes || null);
+      if (G.SHNet && G.SHNet.begin) return new Promise(res => {
+        const id = G.SHNet.begin(method, url); if (id < 0) return res({ status: -1, text: 'dirección no permitida' });
+        if (bytes) { const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); for (let i = 0; i < u.length; i += 393216) G.SHNet.chunk(id, b64(u.subarray(i, i + 393216))); }
+        netWait.set(id, res); G.SHNet.end(id);
+      });
+      return Promise.resolve({ status: -1, text: 'sin conexión directa (navegador)' });
+    },
+    async req(method, path, q, bytes) {
+      const qs = q ? '?' + Object.keys(q).map(k => k + '=' + encodeURIComponent(q[k])).join('&') : '';
+      const hosts = this.host ? [this.host].concat(this.HOSTS.filter(h => h !== this.host)) : this.HOSTS;
+      let last = null;
+      for (const h of hosts) {
+        const r = await this._raw(method, 'http://' + h + path + qs, bytes);
+        if (r && r.status > 0) { this.host = h; try { r.json = JSON.parse(r.text); } catch (e) { } return r; }
+        last = r;
+      }
+      throw new Error('No se encuentra Melodee: conecta la MPC Sample por USB-C con Melodee en marcha (' + (last && last.text || 'sin respuesta') + ')');
+    },
+    async status() { const r = await this.req('GET', '/status'); if (r.status !== 200) throw new Error('Melodee contesta ' + r.status); return r.json || {}; },
+    async list(path) { const r = await this.req('GET', '/list', { path: path || '' }); return r.status === 200 && r.json ? r.json.entries || [] : null; },
+    async mkdirs(path) {
+      let cur = '';
+      for (const part of String(path).split('/').filter(Boolean)) {
+        const r = await this.req('POST', '/mkdir', { path: cur, name: part });
+        if (r.status !== 200 && r.status !== 409) throw new Error('No se pudo crear la carpeta ' + (cur ? cur + '/' : '') + part + ' (' + r.status + ' ' + (r.json && r.json.error || r.text || '').slice(0, 80) + ')');
+        cur = cur ? cur + '/' + part : part;
+      }
+      return cur;
+    },
+    async upload(folder, name, data) {
+      const r = await this.req('POST', '/upload', { path: folder, name }, data);
+      if (r.status !== 200) throw new Error('No se pudo subir ' + name + ' (' + r.status + ' ' + (r.json && r.json.error || r.text || '').slice(0, 80) + ')');
+      return (r.json && r.json.name) || name;
+    },
+    /* nombre libre en una carpeta (para no mezclar con lo que ya hay): «base», «base 2»… mirando también «base_[ProjectData]» */
+    async freeName(folder, base, exts) {
+      const e = await this.list(folder).catch(() => null), have = new Set((e || []).map(x => String(x.name || x).toLowerCase()));
+      exts = exts || [''];
+      for (let k = 1; k < 500; k++) { const n = k === 1 ? base : base + ' ' + k; if (!exts.some(x => have.has((n + x).toLowerCase()))) return n; }
+      return base + ' ' + Date.now();
+    },
+    /* files: [{name:'sub/carpeta/archivo.wav', data:Uint8Array}] dentro de «folder» (se crean las carpetas) */
+    async send(folder, files, onProg) {
+      await this.status();
+      const made = new Set(), out = [];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i], parts = f.name.split('/'), nm = parts.pop(), dir = [folder].concat(parts).filter(Boolean).join('/');
+        if (!made.has(dir)) { await this.mkdirs(dir); made.add(dir); }
+        if (onProg) onProg(i, files.length, nm);
+        out.push(dir + '/' + await this.upload(dir, nm, f.data));
+      }
+      if (onProg) onProg(files.length, files.length, '');
+      return out;
+    }
+  };
+
+  /* ---------- 1.7.0: audio desde YouTube, SoundCloud, Bandcamp y otras webs ----------
+     Programa de escritorio: yt-dlp (shDesktop.media, se instala solo). App Android: NewPipeExtractor (window.SHMedia: YouTube,
+     SoundCloud, Bandcamp, PeerTube). En la web no se puede (YouTube no deja leer su audio desde otra web): `howTo`.
+     fromUrl(url, onProg({frac,text})) → {name, data:ArrayBuffer, ext}. Los enlaces directos a un archivo se bajan con fetch. */
+  const mediaWait = new Map();
+  G.__shMediaEv = function (id, kind, a, b) {
+    const w = mediaWait.get(id); if (!w) return;
+    if (kind === 'prog') { if (w.prog) try { w.prog({ frac: a, text: b }); } catch (e) { } return; }
+    mediaWait.delete(id);
+    if (kind === 'done') w.res(a); else w.rej(new Error(a || 'No se pudo bajar el audio'));
+  };
+  const media = {
+    can() { return !!(D && D.media && D.media.get) || !!(G.SHMedia && G.SHMedia.start); },
+    where() { return D && D.media ? 'desktop' : G.SHMedia ? 'android' : 'web'; },
+    sites() { return this.where() === 'android' ? 'YouTube, SoundCloud, Bandcamp y PeerTube' : this.where() === 'desktop' ? 'YouTube, SoundCloud, Bandcamp, Vimeo, archive.org, Mixcloud y más de mil webs' : ''; },
+    hint() {
+      const w = this.where();
+      return w === 'desktop' ? 'Pega un enlace de YouTube, SoundCloud, Bandcamp, Vimeo, archive.org… o un enlace directo a un archivo. La primera vez se instala yt-dlp (unos 40 MB).'
+        : w === 'android' ? 'Pega un enlace de YouTube, SoundCloud, Bandcamp o PeerTube, o un enlace directo a un archivo de audio.'
+        : 'En el navegador solo valen enlaces directos a un archivo (y si el servidor lo permite). YouTube, SoundCloud, Bandcamp…: en el programa SampledHead (Windows/Mac) o la app de Android.';
+    },
+    howTo: 'Desde el navegador solo se pueden cargar enlaces directos a un archivo de audio. Para YouTube, SoundCloud, Bandcamp y otras webs usa el programa SampledHead (Windows/Mac) o la app de Android.',
+    /* ¿es un enlace directo a un archivo de audio o vídeo? */
+    isDirect(url) { try { return /\.(wav|wave|mp3|m4a|aac|ogg|oga|opus|flac|aif|aiff|webm|mp4|caf)$/i.test(new URL(url).pathname); } catch (e) { return false; } },
+    /* Caja «Cargar enlace» lista para usar: el audio bajado entra por el <input type=file> de la app (target), como un archivo
+       elegido a mano. opts: {target:'#file', status:fn(texto), label, done:fn(nombre)} */
+    box(el, opts) {
+      if (typeof el === 'string') el = document.querySelector(el); if (!el) return;
+      opts = opts || {};
+      el.innerHTML = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="url" class="sh-url-in" placeholder="https://youtube.com/… o https://…/audio.mp3" aria-label="Enlace al audio" style="flex:1;min-width:180px">'
+        + '<button type="button" class="sh-url-go">' + (opts.label || '🔗 Cargar enlace') + '</button></div><div class="sh-url-msg" style="font-size:12px;opacity:.75;margin-top:4px"></div>';
+      const inp = el.querySelector('.sh-url-in'), go = el.querySelector('.sh-url-go'), msg = el.querySelector('.sh-url-msg');
+      const say = t => { msg.textContent = t; if (opts.status) try { opts.status(t); } catch (e) { } };
+      msg.textContent = this.hint();
+      const run = async () => {
+        const url = inp.value.trim(); if (!url) return; go.disabled = true;
+        try {
+          const r = await this.fromUrl(url, p => say(p.text || 'Descargando…'));
+          const ext = (r.ext || 'm4a').replace(/[^a-z0-9]/gi, '') || 'm4a', type = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', webm: 'audio/webm', opus: 'audio/ogg', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac' }[ext.toLowerCase()] || 'audio/mp4';
+          const f = new File([r.data], String(r.name || 'enlace').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.' + ext, { type });
+          say('Cargado: ' + r.name); try { report.step('Enlace cargado: ' + r.name + ' (' + ext + ')'); } catch (e) { }
+          if (opts.target) ui.feedInput(opts.target, f); if (opts.done) opts.done(f, r);
+        } catch (e) { say('No se pudo cargar: ' + (e && e.message || e)); try { report.step('Enlace: ' + (e && e.message || e)); } catch (x) { } }
+        finally { go.disabled = false; }
+      };
+      go.onclick = run; inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    },
+    async fromUrl(url, onProg) {
+      url = String(url || '').trim(); let u; try { u = new URL(url); } catch (e) { throw new Error('El enlace no es válido'); }
+      const prog = (f, t) => { if (onProg) try { onProg({ frac: f, text: t }); } catch (e) { } };
+      if (this.isDirect(url) || !this.can()) {
+        try {
+          prog(0, 'Descargando…'); const r = await fetch(url); if (!r.ok) throw new Error('el servidor respondió ' + r.status);
+          const ct = (r.headers.get('content-type') || '').toLowerCase(); if (ct && !/^(audio|video)\/|octet-stream|application\/ogg/.test(ct)) throw new Error('no es un archivo de audio (' + ct.split(';')[0] + ')');
+          const data = await r.arrayBuffer(); prog(1, 'Listo');
+          return { name: decodeURIComponent(u.pathname.split('/').pop() || u.hostname).replace(/\.[^.]+$/, '') || u.hostname, data, ext: (u.pathname.split('.').pop() || '').toLowerCase() };
+        } catch (e) { if (!this.can()) throw new Error(this.isDirect(url) ? 'No se pudo cargar: el servidor no deja bajarlo desde otra web (CORS). Descárgalo y cárgalo como archivo.' : this.howTo); }
+      }
+      if (D && D.media) { const r = await D.media.get(url, p => prog(p.frac, p.text)); return { name: r.name, data: r.data, ext: r.ext }; }
+      const id = G.SHMedia.start(url); if (id < 0) throw new Error('No se pudo empezar la descarga');
+      const info = await new Promise((res, rej) => mediaWait.set(id, { res, rej, prog: p => prog(p.frac, p.text) }));
+      const j = typeof info === 'string' ? JSON.parse(info) : info, out = new Uint8Array(j.size); let off = 0;
+      try {
+        while (off < j.size) {
+          const b = G.SHMedia.read(id, off, 524288); if (!b) throw new Error('lectura cortada');
+          const bin = atob(b); for (let i = 0; i < bin.length; i++) out[off + i] = bin.charCodeAt(i); off += bin.length;
+          prog(0.97 + 0.03 * off / j.size, 'Pasando el audio a la app…');
+        }
+      } finally { try { G.SHMedia.free(id); } catch (e) { } }
+      prog(1, 'Listo');
+      return { name: j.name, data: out.buffer, ext: j.ext };
+    }
+  };
+
   G.SH = Object.assign(G.SH || {}, {
     core: VERSION, _pack: packItem, _unpack: unpackItem, APPS, app: appById, isDesktop: !!D, isAndroid: !!AND || !!SUITE, isSuite: !!SUITE, desktop: D, platform: D ? (D.platform || 'desktop') : (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'mobile' : 'web'),
-    bridge, open, models, engine, ui, backup, report, wav: { encode, decode },
+    bridge, open, models, engine, ui, backup, report, melodee, media, wav: { encode, decode },
     toFile: it => ui.toFile(it), feedInput: (i, f) => ui.feedInput(i, f)
   });
 })(typeof window !== 'undefined' ? window : self);
