@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v17';
+const VERSION = 'v18';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -154,7 +154,10 @@ try { SH.media.box('#urlbox', { target: '#file', label: '🔗 Cargar enlace' });
 drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } });
 ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', (e) => { if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+drop.addEventListener('drop', (e) => { e.stopPropagation(); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+// v18: soltar la canción en cualquier sitio de la página (antes, fuera de la zona, el navegador abría el archivo y se salía)
+document.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); setFile(e.dataTransfer.files[0]); });
 fileIn.addEventListener('change', () => { if (fileIn.files[0]) setFile(fileIn.files[0]); });
 function setFile(f) {
   chosen = f;
