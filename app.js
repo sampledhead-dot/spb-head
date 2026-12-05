@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v26.12.30';
+const VERSION = 'v26.12.31';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -271,7 +271,7 @@ async function separateDemucs6(L, R) {
   setBar(20, 'Preparando el modelo de 6 stems');
   const N = 343980, OV = Math.floor(N / 4), STRIDE = N - OV, n = L.length, names = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   let gpu = false; try { gpu = 'gpu' in navigator && !!(await navigator.gpu.requestAdapter()); } catch (e) { /* WASM */ }
-  const mk = (ep) => ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false });
+  const mk = (ep) => ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: ep === 'wasm' ? 'disabled' : 'all', enableCpuMemArena: false, enableMemPattern: false });
   const runOne = async (sess, buf) => {
     const res = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', buf, [1, 2, N]) }), t = res[sess.outputNames[0]];
     if (!t || t.dims.length !== 4 || t.dims[1] !== 6 || t.dims[3] !== N) throw new Error('Salida inesperada del modelo de 6 stems: ' + (t ? t.dims.join('x') : 'vacía'));

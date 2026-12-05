@@ -15,6 +15,7 @@ Tres archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`. `s
 3. Estructura de tres archivos + versión standalone para pruebas locales.
 
 ## Historial
+- **26.12.31 (05-12-2026): Stems (Editor, CrazyHead, SP Bank Head)**: el modelo Demucs 6s (fp16weights) con onnxruntime-web 1.20.1 falla siempre al crearse en WASM con optimización 'all'/'basic'/'extended' (lanza un número, p. ej. 2425937888, y luego «Aborted()»); solo funciona con `graphOptimizationLevel:'disabled'`. Ahora se usa siempre 'disabled' en WASM. El Editor además reinicia el motor solo (recarga ort con otra URL) tras un fallo, sin recargar la página.
 - **26.12.0** (01-12-2026): **versión común de Sampled Head.** Todas las apps (web, escritorio, plataforma, Android y portal) llevan el mismo número AA.MM.N y avanza en todas con cada entrega (`SH-apps/scripts/version.py --next`). Los plugins VST y MPC siguen con su número.
 - **v18** (01-12-2026): soltar un audio en cualquier sitio de la app lo carga (antes solo en la zona/pad; fuera, el navegador abría el archivo y te sacaba de la app).
 - **v17** (01-12-2026): «🔗 Cargar enlace» debajo de la zona de arrastre (caja `SH.media.box`, sh-core 1.7.0): YouTube, SoundCloud, Bandcamp… en escritorio (yt-dlp) y Android (NewPipeExtractor). Probado en Chrome con el puente de escritorio y el de Android simulados; sin probar en el programa ni en el móvil reales.
