@@ -652,7 +652,7 @@ function cutRelabel(s) {                // notas: si cambia el trozo, vuelve a m
   if (p) { s.midi = p.midi; s.label = noteName(p.midi); s.rank = p.midi * 100 + (parseInt(s.id.slice(1), 36) % 100) / 1000; }
 }
 function cutRowExtras(row, s) {
-  if (typeof MODE === 'undefined' || MODE !== 'cut' || s.s0 == null) return;
+  if (typeof MODE === 'undefined' || MODE !== 'cut' || s.s0 == null || !CUT.src) return;
   const wrap = document.createElement('span'); wrap.className = 'cx';
   wrap.innerHTML = '<button class="small" data-a="ed" title="Corregir el punto de corte (inicio y fin), partir en dos">✎ Corte</button><button class="small" data-a="mg" title="Unir con el sonido que viene después en la pista (frases partidas)">＋ Unir sig.</button>';
   wrap.querySelector('[data-a=ed]').onclick = (e) => { e.stopPropagation(); cutEditor(s); };

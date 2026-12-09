@@ -107,6 +107,8 @@
   #ced .in { background:var(--panel); border:1px solid var(--line); border-radius:14px 14px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px)); width:100%; max-width:1000px; }
   #cedwrap { overflow-x:auto; border-radius:8px; margin:10px 0; }
   #cedcv { display:block; touch-action:none; cursor:crosshair; }
+  .pjrow { display:flex; gap:6px; align-items:center; padding:8px; border-radius:10px; background:var(--panel2); margin:6px 0; }
+  .pjrow small { display:block; color:var(--muted); font-size:11.5px; }
   #expmenu small { display:block; color:var(--muted); font-size:11px; }
   @media (max-width:720px) {
     .row { flex-wrap:wrap; row-gap:4px; }
@@ -130,7 +132,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
 </header>
 
 <main>
-  <nav id="tabs"><button data-t="song" class="on">🎵 Canción → pack</button><button data-t="cut">✂️ Separar sonidos</button></nav>
+  <nav id="tabs"><button data-t="song" class="on">🎵 Canción → pack</button><button data-t="cut">✂️ Separar sonidos</button><button id="pjopen2" style="margin-left:auto" title="Abrir un proyecto guardado">📂 Mis proyectos</button></nav>
   <div id="error" class="err" hidden></div>
   <div id="repbar" class="warn" hidden><span id="repmsg"></span> <button id="repbtn" class="small">Descargar informe (.txt)</button> <span class="stage">Envíaselo a Claude para corregirlo.</span></div>
 
@@ -236,6 +238,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     <div><b id="selcount">0</b> <span class="stage">samples seleccionados</span></div>
     <div class="sp"></div>
     <label class="f" style="flex-direction:row;align-items:center;gap:8px">Pack <input id="packname2" type="text" maxlength="60"></label>
+    <button id="pjsave">💾 Guardar</button><button id="pjopen" title="Mis proyectos: abrir, guardar como, descargar el archivo">📂</button>
     <button id="cutundo" disabled title="Deshacer la última unión, partición o corte">↶ Deshacer</button>
     <button id="newbtn">Nueva canción</button>
     <span id="dockmsg" class="stage"></span>
@@ -261,6 +264,16 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     <button id="cedwide">↔ Ver más</button><button id="cedsplit" title="Parte el sonido en dos en el cursor">✂ Partir en el cursor</button>
     <span style="flex:1"></span><button id="cedno">Cancelar</button><button id="cedok" class="primary">Aplicar</button>
   </div></div></div>
+<div id="pj" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:21;display:flex;align-items:flex-end;justify-content:center"><div class="in" style="background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;max-height:88vh;overflow:auto">
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Mis proyectos</b><button id="pjclose">✕</button></div>
+  <div id="pjsavebox" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--panel2)">
+    <div class="hint" style="margin:0 0 6px">Guarda lo que tienes ahora (samples, marcados, cortes) para seguir otro día.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="pjname" type="text" maxlength="60" placeholder="Nombre del proyecto" style="flex:1;min-width:160px"><button id="pjgo" class="primary">Guardar</button><button id="pjfile" title="Descarga un archivo .spbproj para llevarlo a otro dispositivo">⬇ Archivo</button></div>
+    <label id="pjsrcrow" class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="pjsrc" type="checkbox" checked> Guardar también la pista original, para seguir corrigiendo cortes <span id="pjsrcinfo"></span></label>
+  </div>
+  <div style="display:flex;gap:6px;margin:12px 0 6px;align-items:center"><b style="flex:1;font-size:13px">Guardados en este dispositivo</b><button id="pjload" class="small">📂 Abrir archivo .spbproj</button><input id="pjin" type="file" accept=".spbproj" hidden></div>
+  <div id="pjlist"></div>
+</div></div>
 <div id="spbver" style="text-align:center;color:#8c94a8;font-size:12px;padding:0 0 90px">Sample Pack Builder · By SampledHead</div>
 <script>
 (function () {
@@ -273,6 +286,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
 <script src="app.js" defer></script>
 <script src="mpc.js" defer></script>
 <script src="cut.js" defer></script>
+<script src="proj.js" defer></script>
 <script src="sh-core.js"></script>
 <script>/* v14: conexión con todas las apps (sh-core): recibe una canción o un stem y lo deja listo para hacer el pack */
 document.addEventListener('DOMContentLoaded',()=>{
@@ -285,11 +299,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* v15: menú común «☰ Menú» de todas las apps (sh-core 1.5.0). «⇄ Apps» va dentro (Otras apps). */
 document.addEventListener('DOMContentLoaded',()=>{
   if(!window.SH||!SH.ui||!SH.ui.menu)return;
-  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.37'});
+  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.38'});
   SH.ui.menu({
-    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.37').replace(/^v/,''),button:'auto',
-    importar:[{icon:'🎵',click:'#file',label:'Elegir la canción'},{icon:'✂️',click:'#cfile',label:'Separar sonidos de una pista larga'}],
-    exportar:[{icon:'⬇',click:'#export',label:'Descargar el pack (ZIP)',hint:'Primero «Analizar y extraer»'}],
+    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.38').replace(/^v/,''),button:'auto',
+    importar:[{icon:'📂',click:'#pjopen2',label:'Mis proyectos (abrir)'},{icon:'🎵',click:'#file',label:'Elegir la canción'},{icon:'✂️',click:'#cfile',label:'Separar sonidos de una pista larga'}],
+    exportar:[{icon:'💾',click:'#pjsave',label:'Guardar proyecto (Ctrl+S)'},{icon:'⬇',click:'#export',label:'Descargar el pack (ZIP)',hint:'Primero «Analizar y extraer»'}],
     report:()=>{const b=document.getElementById('repbtn');if(b&&!document.getElementById('repbar').hidden)b.click();else SH.report.download('informe manual');}
   });
 });
