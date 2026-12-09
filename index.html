@@ -102,6 +102,11 @@
   .meter > div { height:100%; width:0; background:var(--accent); }
   #expmenu { position:absolute; bottom:52px; right:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px; display:flex; flex-direction:column; gap:4px; min-width:250px; box-shadow:0 8px 30px rgba(0,0,0,.5); }
   #expmenu button { text-align:left; }
+  .row .cx { display:flex; gap:4px; flex:none; }
+  #ced { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  #ced .in { background:var(--panel); border:1px solid var(--line); border-radius:14px 14px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px)); width:100%; max-width:1000px; }
+  #cedwrap { overflow-x:auto; border-radius:8px; margin:10px 0; }
+  #cedcv { display:block; touch-action:none; cursor:crosshair; }
   #expmenu small { display:block; color:var(--muted); font-size:11px; }
   @media (max-width:720px) {
     .row { flex-wrap:wrap; row-gap:4px; }
@@ -231,6 +236,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     <div><b id="selcount">0</b> <span class="stage">samples seleccionados</span></div>
     <div class="sp"></div>
     <label class="f" style="flex-direction:row;align-items:center;gap:8px">Pack <input id="packname2" type="text" maxlength="60"></label>
+    <button id="cutundo" disabled title="Deshacer la última unión, partición o corte">↶ Deshacer</button>
     <button id="newbtn">Nueva canción</button>
     <span id="dockmsg" class="stage"></span>
     <div style="position:relative"><button id="expdev">Para la máquina ▾</button>
@@ -244,6 +250,17 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
   </div>
 </div>
 
+<div id="ced" hidden><div class="in">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Corregir el corte</b><span id="cedname" class="stage"></span></div>
+  <div class="hint" style="margin-top:4px">Arrastra la marca amarilla (inicio) y la roja (fin). Toca la onda para poner el cursor. Pellizca con dos dedos o Ctrl + rueda para ampliar. Las rayas rosas son el sonido de antes y el de después.</div>
+  <div id="cedwrap"><canvas id="cedcv"></canvas></div>
+  <div class="stage" id="cedinfo"></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+    <button id="cedplay">▶ Escuchar el corte</button><button id="cedfrom">▶ Desde el cursor</button><button id="cedstop">■</button>
+    <button id="cedtoA" title="Alarga el inicio hasta donde acaba el sonido anterior">⇤ Hasta el anterior</button><button id="cedtoB" title="Alarga el fin hasta donde acaba el sonido siguiente (los une)">Hasta el siguiente ⇥</button>
+    <button id="cedwide">↔ Ver más</button><button id="cedsplit" title="Parte el sonido en dos en el cursor">✂ Partir en el cursor</button>
+    <span style="flex:1"></span><button id="cedno">Cancelar</button><button id="cedok" class="primary">Aplicar</button>
+  </div></div></div>
 <div id="spbver" style="text-align:center;color:#8c94a8;font-size:12px;padding:0 0 90px">Sample Pack Builder · By SampledHead</div>
 <script>
 (function () {
@@ -268,9 +285,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* v15: menú común «☰ Menú» de todas las apps (sh-core 1.5.0). «⇄ Apps» va dentro (Otras apps). */
 document.addEventListener('DOMContentLoaded',()=>{
   if(!window.SH||!SH.ui||!SH.ui.menu)return;
-  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.36'});
+  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.37'});
   SH.ui.menu({
-    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.36').replace(/^v/,''),button:'auto',
+    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.37').replace(/^v/,''),button:'auto',
     importar:[{icon:'🎵',click:'#file',label:'Elegir la canción'},{icon:'✂️',click:'#cfile',label:'Separar sonidos de una pista larga'}],
     exportar:[{icon:'⬇',click:'#export',label:'Descargar el pack (ZIP)',hint:'Primero «Analizar y extraer»'}],
     report:()=>{const b=document.getElementById('repbtn');if(b&&!document.getElementById('repbar').hidden)b.click();else SH.report.download('informe manual');}

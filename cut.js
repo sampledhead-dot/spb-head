@@ -70,7 +70,8 @@ async function frameFeatures(x, onProg) {
   }
   return { nf, db, flux, bLow, bMid, bHigh, cent, bands, NB, fps: CUT_SR / HOP };
 }
-function pct(arr, p) { const a = Array.from(arr).filter((v) => v > -110).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : -100; }
+/* 26.12.36: el silencio digital cuenta como -100 dB (antes se ignoraba y el umbral subía hasta el sonido) */
+function pct(arr, p) { const a = Array.from(arr, (v) => Math.max(-100, v)).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : -100; }
 
 /* regiones con sonido (umbral con histéresis respecto al ruido de fondo) */
 function regionsOf(F, opt) {
@@ -206,7 +207,7 @@ function tempoOf(F, a, b) {             // autocorrelación del flujo · 70–18
 
 /* ---------------------------------------------------------------- modos */
 const OPT = {
-  fx: { above: 12, range: 50, gap: 0.12, minLen: 0.07 },
+  fx: { above: 12, range: 50, gap: 0.3, minLen: 0.07 },      // 26.12.36: 0,3 s de hueco (antes 0,12: partía las frases palabra a palabra)
   notes: { above: 12, range: 45, gap: 0.08, minLen: 0.1 },
   breaks: { above: 10, range: 40, gap: 0.45, minLen: 0.8 },
   drums: { above: 12, range: 48, gap: 0.05, minLen: 0.03 },
@@ -214,9 +215,9 @@ const OPT = {
 const sensK = (s) => (s === 'more' ? 0.8 : s === 'less' ? 1.25 : 1);
 
 async function cutFx(ctx) {
-  const { F, sens } = ctx, R = regionsOf(F, { ...OPT.fx, gap: OPT.fx.gap * sensK(sens) }), pieces = [];
+  const { F, sens } = ctx, R = regionsOf(F, { ...OPT.fx, gap: sens === 'more' ? 0.12 : sens === 'less' ? 0.6 : OPT.fx.gap }), pieces = [];
   for (const [a, b] of R.list) {
-    const parts = (b - a) / F.fps > 2.5 || sens === 'more' ? splitByDips(F, a, b, { dip: sens === 'more' ? 14 : 20, minPiece: 0.25 }) : [[a, b]];
+    const parts = sens === 'more' || (sens === 'norm' && (b - a) / F.fps > 8) ? splitByDips(F, a, b, { dip: sens === 'more' ? 14 : 26, minPiece: sens === 'more' ? 0.25 : 1.5 }) : [[a, b]];
     for (const [s, e] of parts) if ((e - s) / F.fps >= 0.07) pieces.push([s, Math.min(e, s + Math.round(20 * F.fps))]);
   }
   const items = pieces.map(([a, b]) => ({ a, b, dur: (b - a) / F.fps, fp: fingerprint(F, a, b), score: snr(F, a, b, R.floor) }));
@@ -404,7 +405,7 @@ async function runCut() {
       s0 = Math.max(0, s0); s1 = Math.min(L.length, Math.max(s0 + 64, s1));
       const audio = finishAudio(L, Rc, s0, s1, sr, kind === 'breaks' && it.bars ? 0.002 : 0.003, kind === 'breaks' && it.bars ? 0.004 : 0.015);
       const dur = audio.length / SR, cat = kind === 'notes' ? 'note' : kind === 'drums' ? it.drum : kind === 'breaks' ? 'break' : 'fx';
-      const sm = { id: 'c' + gi, cat, rank: kind === 'notes' ? it.midi * 100 + gi / 1000 : gi, dur, audio, peaks: peaksOf(audio), score: Math.max(5, Math.min(100, Math.round(it.score * 2))), suffix: '', label: '', reps: g.n, src: s0 / sr };
+      const sm = { s0, s1, kind, id: 'c' + gi, cat, rank: kind === 'notes' ? it.midi * 100 + gi / 1000 : gi, dur, audio, peaks: peaksOf(audio), score: Math.max(5, Math.min(100, Math.round(it.score * 2))), suffix: '', label: '', reps: g.n, src: s0 / sr };
       if (kind === 'notes') { sm.label = noteName(it.midi); sm.midi = it.midi; sm.cents = it.cents; }
       if (kind === 'breaks') { sm.suffix = it.bars ? `_${Math.round(it.bpm)}bpm_${it.bars}bar` : ''; sm.bpm = it.bpm; sm.bars = it.bars; }
       if (g.n > 1) sm.suffix += `_x${g.n}`;
@@ -416,7 +417,7 @@ async function runCut() {
     const total = groups.reduce((p, g) => p + g.n, 0);
     const info = { kind, kind0, inst, instName, guess, total, unique: out.length, noPitch: res.noPitch || 0, dur: buf.duration, scale: kind === 'notes' ? scaleOf(out.map((s) => s.midi)) : null,
       bpms: kind === 'breaks' ? [...new Set(out.filter((s) => s.bpm).map((s) => Math.round(s.bpm)))] : [] };
-    CUT.info = info; samples = out; song = null;
+    CUT.info = info; CUT.src = { L, R: Rc, sr }; CUT.undo = []; samples = out; song = null;
     step(`separar sonidos listo: ${total} encontrados, ${out.length} únicos (${kind})`);
     renderCut(info);
   } catch (e) { console.error(e); showError(e.message || String(e)); $('#prog').hidden = true; $('#cut').hidden = false; reportError(e, 'separar sonidos'); }
@@ -447,7 +448,7 @@ const isMobile = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 function renderCut(info) {
   lastWarns = [];
   excluded = new Set(); overrides = {}; selId = null; stopPlay();
-  $('#prog').hidden = true; $('#up').hidden = true; $('#cut').hidden = true; $('#res').hidden = false; $('#dock').hidden = false; $('#newbtn').textContent = 'Nueva pista';
+  $('#prog').hidden = true; $('#up').hidden = true; $('#cut').hidden = true; $('#res').hidden = false; $('#dock').hidden = false; $('#newbtn').textContent = 'Nueva pista'; $('#cutundo').hidden = false; cutUndoBtn();
   const base = (CUT.name || 'Sonidos').replace(/\.[^.]+$/, '');
   $('#packname2').value = safeName($('#cpack').value || base);
   const K = { fx: 'Efectos / scratch', breaks: 'Breaks de batería', notes: 'Notas de instrumento', drums: 'Golpes de batería' };
@@ -623,4 +624,124 @@ function setDockMsg(t) { const e = $('#dockmsg'); if (e) { e.textContent = t; cl
   b.onclick = () => { const m = $('#expmenu'); m.hidden = !m.hidden; };
   document.querySelectorAll('#expmenu button').forEach((x) => (x.onclick = () => { $('#expmenu').hidden = true; exportDevice(x.dataset.k); }));
   document.addEventListener('click', (e) => { if (!e.target.closest('#expdev,#expmenu')) $('#expmenu').hidden = true; });
+})();
+
+/* ---------------------------------------------------------------- 26.12.36: unir, partir y corregir el corte antes de exportar */
+function cutReextract(s) {
+  const { L, R, sr } = CUT.src, br = s.kind === 'breaks' && s.bars;
+  s.audio = finishAudio(L, R, s.s0, s.s1, sr, br ? 0.002 : 0.003, br ? 0.004 : 0.015);
+  s.dur = s.audio.length / SR; s.peaks = peaksOf(s.audio); s.src = s.s0 / sr;
+}
+function cutSnapshot() { CUT.undo.push({ samples: samples.map((x) => ({ ...x })), excluded: new Set(excluded), overrides: { ...overrides } }); if (CUT.undo.length > 30) CUT.undo.shift(); cutUndoBtn(); }
+function cutUndo() { const u = CUT.undo.pop(); if (!u) return; stopPlay(); samples = u.samples; excluded = u.excluded; overrides = u.overrides; renderGroups(); refresh(); cutUndoBtn(); }
+function cutUndoBtn() { const b = $('#cutundo'); if (b) b.disabled = !CUT.undo.length; }
+const cutOrder = () => samples.filter((x) => x.s0 != null).sort((a, b) => a.s0 - b.s0);
+function cutNext(s) { const o = cutOrder(), i = o.indexOf(s); return i >= 0 ? o[i + 1] : null; }
+function cutMerge(s) {                  // une este sonido con el que viene justo después en la pista
+  const n = cutNext(s); if (!n) { setDockMsg('Es el último sonido de la pista'); return; }
+  stopPlay(); cutSnapshot();
+  s.s0 = Math.min(s.s0, n.s0); s.s1 = Math.max(s.s1, n.s1); s.reps = Math.max(s.reps || 1, 1);
+  s.suffix = s.suffix.replace(/_x\d+$/, ''); cutReextract(s);
+  samples = samples.filter((x) => x !== n); excluded.delete(n.id);
+  renderGroups(); refresh(); select(s.id); setDockMsg('Unidos en un solo sonido');
+}
+function cutRelabel(s) {                // notas: si cambia el trozo, vuelve a medir la nota
+  if (s.cat !== 'note' || !CUT.src) return;
+  const { L, R, sr } = CUT.src, x = downMono(L.subarray(s.s0, s.s1), R ? R.subarray(s.s0, s.s1) : null, sr), F = { nf: Math.floor((x.length - WIN) / HOP) + 1 };
+  const p = F.nf > 4 ? pitchOf(x, F, 0, F.nf) : null;
+  if (p) { s.midi = p.midi; s.label = noteName(p.midi); s.rank = p.midi * 100 + (parseInt(s.id.slice(1), 36) % 100) / 1000; }
+}
+function cutRowExtras(row, s) {
+  if (typeof MODE === 'undefined' || MODE !== 'cut' || s.s0 == null) return;
+  const wrap = document.createElement('span'); wrap.className = 'cx';
+  wrap.innerHTML = '<button class="small" data-a="ed" title="Corregir el punto de corte (inicio y fin), partir en dos">✎ Corte</button><button class="small" data-a="mg" title="Unir con el sonido que viene después en la pista (frases partidas)">＋ Unir sig.</button>';
+  wrap.querySelector('[data-a=ed]').onclick = (e) => { e.stopPropagation(); cutEditor(s); };
+  wrap.querySelector('[data-a=mg]').onclick = (e) => { e.stopPropagation(); cutMerge(s); };
+  row.appendChild(wrap);
+}
+
+/* editor del corte: onda del original con margen, inicio y fin arrastrables, pellizco o Ctrl+rueda para ampliar */
+const CE = { s: null, a: 0, b: 0, v0: 0, v1: 0, pps: 0, cur: null, src: null, t0: 0, off: 0, end: 0 };
+function cutEditor(s) {
+  stopPlay(); const { sr } = CUT.src, len = CUT.src.L.length, d = s.s1 - s.s0, pad = Math.max(sr, Math.round(d * 0.6));
+  Object.assign(CE, { s, a: s.s0, b: s.s1, v0: Math.max(0, s.s0 - pad), v1: Math.min(len, s.s1 + pad), cur: null });
+  const n = cutNext(s), prevs = cutOrder(), pi = prevs.indexOf(s), pv = pi > 0 ? prevs[pi - 1] : null;
+  CE.nb = n ? n.s0 : null; CE.pb = pv ? pv.s1 : null;
+  $('#ced').hidden = false; $('#cedname').textContent = $('.row[data-id="' + s.id + '"] .name')?.textContent || '';
+  const w = $('#cedwrap'); CE.pps = Math.max(20, (w.clientWidth - 2) / ((CE.v1 - CE.v0) / sr)); cedDraw(); w.scrollLeft = 0;
+}
+function cedX(i) { return (i - CE.v0) / CUT.src.sr * CE.pps; }
+function cedI(x) { return Math.round(CE.v0 + x / CE.pps * CUT.src.sr); }
+function cedDraw() {
+  const { L, R, sr } = CUT.src, cv = $('#cedcv'), w = $('#cedwrap'), W = Math.max(w.clientWidth, Math.ceil((CE.v1 - CE.v0) / sr * CE.pps)), H = 150, dpr = Math.min(2, devicePixelRatio || 1);
+  if (W > 32000) { CE.pps *= 32000 / W; return cedDraw(); }
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#12151b'; g.fillRect(0, 0, W, H);
+  const xa = cedX(CE.a), xb = cedX(CE.b); g.fillStyle = 'rgba(94,234,212,.12)'; g.fillRect(xa, 0, xb - xa, H);
+  for (const [v, c] of [[CE.pb, '#fb718555'], [CE.nb, '#fb718555']]) if (v != null && v > CE.v0 && v < CE.v1) { g.fillStyle = c; g.fillRect(cedX(v), 0, 2, H); }
+  const spp = sr / CE.pps;
+  for (let x = 0; x < W; x++) {
+    const i0 = Math.floor(CE.v0 + x * spp), i1 = Math.min(L.length, Math.floor(CE.v0 + (x + 1) * spp)); let mn = 0, mx = 0;
+    for (let i = i0; i < i1; i += Math.max(1, (i1 - i0) >> 6)) { const v = R ? (L[i] + R[i]) * 0.5 : L[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    const inS = x >= xa && x <= xb; g.fillStyle = inS ? '#5eead4' : '#3b4354';
+    g.fillRect(x, H / 2 - mx * H * 0.48, 1, Math.max(1, (mx - mn) * H * 0.48));
+  }
+  g.fillStyle = '#fbbf24'; g.fillRect(xa - 1, 0, 3, H); g.fillRect(xa - 1, 0, 12, 14); g.fillStyle = '#f87171'; g.fillRect(xb - 1, 0, 3, H); g.fillRect(xb - 11, H - 14, 12, 14);
+  if (CE.cur != null) { g.fillStyle = '#fff'; g.fillRect(cedX(CE.cur), 0, 1, H); }
+  $('#cedinfo').textContent = 'Inicio ' + fmtS(CE.a / sr) + ' · Fin ' + fmtS(CE.b / sr) + ' · dura ' + ((CE.b - CE.a) / sr).toFixed(2) + ' s' + (CE.cur != null ? ' · cursor ' + fmtS(CE.cur / sr) : '');
+  $('#cedsplit').disabled = !(CE.cur != null && CE.cur > CE.a + sr * 0.05 && CE.cur < CE.b - sr * 0.05);
+}
+const fmtS = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
+function cedPlay(from) {
+  if (CE.srcN) { try { CE.srcN.stop(); } catch (e) { } CE.srcN = null; }
+  const { L, R, sr } = CUT.src, a = from ?? CE.a, n = Math.max(1, CE.b - a), b = actx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = R ? (L[a + i] + R[a + i]) * 0.5 : L[a + i];
+  const src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(); CE.srcN = src; CE.t0 = actx.currentTime; CE.off = a;
+  const tick = () => { if (CE.srcN !== src) return; const i = CE.off + (actx.currentTime - CE.t0) * sr; if (i >= CE.b) { CE.srcN = null; cedDraw(); return; } CE.cur = Math.round(i); cedDraw(); requestAnimationFrame(tick); };
+  src.onended = () => { if (CE.srcN === src) CE.srcN = null; }; tick();
+}
+function cedStop() { if (CE.srcN) { try { CE.srcN.stop(); } catch (e) { } CE.srcN = null; } }
+function cedApply() {
+  cedStop(); const s = CE.s; cutSnapshot(); s.s0 = CE.a; s.s1 = CE.b; cutReextract(s); cutRelabel(s);
+  const inside = samples.filter((x) => x !== s && x.s0 != null && Math.min(x.s1, s.s1) - Math.max(x.s0, s.s0) > (x.s1 - x.s0) * 0.5);   // lo que ahora queda dentro se une
+  if (inside.length) { samples = samples.filter((x) => !inside.includes(x)); s.suffix = s.suffix.replace(/_x\d+$/, ''); }
+  $('#ced').hidden = true; renderGroups(); refresh(); select(s.id); setDockMsg('Corte corregido');
+}
+function cedSplit() {
+  cedStop(); const s = CE.s, at = CE.cur; cutSnapshot();
+  const t = { ...s, id: s.id + 'p' + Date.now().toString(36).slice(-3), s0: at, s1: CE.b, suffix: s.suffix.replace(/_x\d+$/, '') };
+  s.s0 = CE.a; s.s1 = at; s.suffix = t.suffix; cutReextract(s); cutReextract(t); cutRelabel(s); cutRelabel(t);
+  samples.push(t); $('#ced').hidden = true; renderGroups(); refresh(); select(s.id); setDockMsg('Partido en dos');
+}
+(function initCed() {
+  if (!$('#ced')) return;
+  const cv = $('#cedcv'), w = $('#cedwrap'); let drag = null, pin = null;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return e.clientX - r.left; };
+  const zoomAt = (f, cx) => { const i = cedI(w.scrollLeft + cx); CE.pps = Math.max(5, Math.min(20000, CE.pps * f)); cedDraw(); w.scrollLeft = Math.max(0, cedX(i) - cx); };
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && pin) return;
+    const x = pos(e), xa = cedX(CE.a), xb = cedX(CE.b), tol = e.pointerType === 'touch' ? 22 : 10;
+    drag = Math.abs(x - xa) < tol ? 'a' : Math.abs(x - xb) < tol ? 'b' : 'c'; cv.setPointerCapture(e.pointerId);
+    if (drag === 'c') { CE.cur = cedI(x); cedDraw(); }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag || pin) return; const i = Math.max(CE.v0, Math.min(CE.v1, cedI(pos(e)))), sr = CUT.src.sr;
+    if (drag === 'a') CE.a = Math.min(i, CE.b - Math.round(sr * 0.03)); else if (drag === 'b') CE.b = Math.max(i, CE.a + Math.round(sr * 0.03)); else CE.cur = i;
+    cedDraw();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('pointercancel', () => { drag = null; });
+  w.addEventListener('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = w.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left); }, { passive: false });
+  w.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { drag = null; const [a, b] = e.touches; pin = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 }; e.preventDefault(); } }, { passive: false });
+  w.addEventListener('touchmove', (e) => {
+    if (!pin || e.touches.length !== 2) return; e.preventDefault(); const [a, b] = e.touches, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), cx = (a.clientX + b.clientX) / 2, r = w.getBoundingClientRect();
+    w.scrollLeft -= cx - pin.x; if (d > 10) zoomAt(d / pin.d, cx - r.left); pin.d = d; pin.x = cx;
+  }, { passive: false });
+  w.addEventListener('touchend', (e) => { if (e.touches.length < 2) pin = null; });
+  $('#cedplay').onclick = () => cedPlay(); $('#cedfrom').onclick = () => cedPlay(CE.cur != null && CE.cur < CE.b ? CE.cur : CE.a); $('#cedstop').onclick = cedStop;
+  $('#cedok').onclick = cedApply; $('#cedno').onclick = () => { cedStop(); $('#ced').hidden = true; }; $('#cedsplit').onclick = cedSplit;
+  $('#cedwide').onclick = () => { const sr = CUT.src.sr, len = CUT.src.L.length; CE.v0 = Math.max(0, CE.v0 - sr * 3); CE.v1 = Math.min(len, CE.v1 + sr * 3); cedDraw(); };
+  $('#cedtoA').onclick = () => { if (CE.pb != null) { CE.a = Math.min(CE.a, CE.pb); CE.v0 = Math.max(0, Math.min(CE.v0, CE.a - CUT.src.sr * 0.5)); cedDraw(); } };
+  $('#cedtoB').onclick = () => { if (CE.nb != null) { const nx = cutNext(CE.s); CE.b = Math.max(CE.b, nx ? nx.s1 : CE.b); CE.v1 = Math.min(CUT.src.L.length, Math.max(CE.v1, CE.b + CUT.src.sr * 0.5)); cedDraw(); } };
+  $('#cutundo').onclick = cutUndo;
 })();

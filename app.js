@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v26.12.36';
+const VERSION = 'v26.12.37';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -396,7 +396,7 @@ const ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg>';
 const ICON_STOP = '<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>';
 
 function render(warns) {
-  lastWarns = warns; if (typeof MODE !== 'undefined') MODE = 'song'; $('#newbtn').textContent = 'Nueva canción';
+  lastWarns = warns; if (typeof MODE !== 'undefined') MODE = 'song'; $('#newbtn').textContent = 'Nueva canción'; $('#cutundo').hidden = true;
   excluded = new Set(); overrides = {}; selId = null; stopPlay();
   $('#prog').hidden = true; $('#up').hidden = true; $('#res').hidden = false; $('#dock').hidden = false;
   $('#packname2').value = safeName($('#packname').value || (chosen ? chosen.name.replace(/\.[^.]+$/, '') : ''));
@@ -456,6 +456,7 @@ function makeRow(s, c) {
   const sel = row.querySelector('select');
   if (sel) sel.onchange = () => { if (sel.value === s.cat) delete overrides[s.id]; else overrides[s.id] = sel.value; renderGroups(); refresh(); };
   drawWave(row.querySelector('canvas'), s.peaks, (CAT[catOf(s)] || {}).color);
+  if (typeof cutRowExtras === 'function') cutRowExtras(row, s);
   return row;
 }
 function drawWave(cv, peaks, color) {
