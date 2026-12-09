@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v26.12.34';
+const VERSION = 'v26.12.35';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -157,7 +157,7 @@ drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' '
 drop.addEventListener('drop', (e) => { e.stopPropagation(); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
 // v18: soltar la canción en cualquier sitio de la página (antes, fuera de la zona, el navegador abría el archivo y se salía)
 document.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-document.addEventListener('drop', (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); setFile(e.dataTransfer.files[0]); });
+document.addEventListener('drop', (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); if (typeof curTab === 'function' && curTab() === 'cut') setCutFile(e.dataTransfer.files[0]); else setFile(e.dataTransfer.files[0]); });
 fileIn.addEventListener('change', () => { if (fileIn.files[0]) setFile(fileIn.files[0]); });
 function setFile(f) {
   chosen = f;
@@ -396,7 +396,7 @@ const ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg>';
 const ICON_STOP = '<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>';
 
 function render(warns) {
-  lastWarns = warns;
+  lastWarns = warns; if (typeof MODE !== 'undefined') MODE = 'song'; $('#newbtn').textContent = 'Nueva canción';
   excluded = new Set(); overrides = {}; selId = null; stopPlay();
   $('#prog').hidden = true; $('#up').hidden = true; $('#res').hidden = false; $('#dock').hidden = false;
   $('#packname2').value = safeName($('#packname').value || (chosen ? chosen.name.replace(/\.[^.]+$/, '') : ''));
@@ -423,7 +423,7 @@ function renderGroups() {
   for (const s of samples) (byCat[catOf(s)] ||= []).push(s);
   for (const c of CATS) {
     const arr = (byCat[c.key] || []).sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1));
-    if (!arr.length && !c.drum) continue;
+    if (!arr.length && (!c.drum || (typeof MODE !== 'undefined' && MODE === 'cut' && !samples.some((x) => CAT[catOf(x)].drum)))) continue;
     const sec = document.createElement('section');
     sec.className = 'grp'; sec.dataset.cat = c.key; sec.style.setProperty('--c', c.color);
     sec.innerHTML = `<div class="ghead"><h2>${c.title}${c.loop ? '<span class="loopmark">bucle</span>' : ''}</h2>
@@ -573,6 +573,16 @@ $('#export').addEventListener('click', async () => {
       files.push({ name: `${pack}/${folder}/${names[s.id]}`, data: wav24(s.audio) });
       counts[folder] = (counts[folder] || 0) + 1;
     }
+    if (typeof MODE !== 'undefined' && MODE === 'cut') {
+      const I = CUT.info || {}, K = { fx: 'efectos / scratch', breaks: 'breaks de batería', notes: 'notas de instrumento', drums: 'golpes de batería' };
+      const info = [pack, '='.repeat(pack.length), '', `Creado con Sample Pack Builder ${VERSION} (Separar sonidos) — By SampledHead`, `Fecha: ${new Date().toISOString().slice(0, 10)}`,
+        `Pista de origen: ${CUT.name || '-'}`, `Tipo: ${K[I.kind] || '-'}`, I.kind === 'notes' ? `Instrumento: ${I.instName}${I.guess ? ' (detectado, aproximado)' : ''}` : '',
+        I.scale && I.scale.name ? `Escala: ${I.scale.name}` : '', `Sonidos encontrados: ${I.total} · únicos: ${I.unique}`,
+        'Formato: WAV mono 24 bit / 44.1 kHz, normalizado a -1 dBFS (pico)', '', 'Contenido:', ...Object.keys(counts).sort().map((f) => `  ${f}: ${counts[f]} archivos`)].filter((x) => x !== '').join('\n') + '\n';
+      files.push({ name: `${pack}/pack_info.txt`, data: new TextEncoder().encode(info) });
+      const blob = makeZip(files), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = pack + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 20000); btn.textContent = old; refresh(); return;
+    }
     const sepTxt = sepMethod === 'demucs6' ? 'Demucs IA, 6 stems' : sepMethod === 'demucs' ? 'Demucs IA, 4 stems' : 'DSP básico';
     const info = [pack, '='.repeat(pack.length), '', `Creado con Sample Pack Builder ${VERSION} — By SampledHead`, `Fecha: ${new Date().toISOString().slice(0, 10)}`,
       `Canción de origen: ${chosen ? chosen.name : '-'}`, `Separación de stems: ${sepTxt}`, '',
@@ -589,7 +599,8 @@ $('#export').addEventListener('click', async () => {
 });
 
 $('#newbtn').addEventListener('click', () => {
-  stopPlay(); samples = []; $('#repbar').hidden = true; $('#res').hidden = true; $('#dock').hidden = true; $('#up').hidden = false; showError('');
+  stopPlay(); samples = []; $('#repbar').hidden = true; $('#res').hidden = true; $('#dock').hidden = true; showError('');
+  if (typeof curTab === 'function') showTab(curTab()); else $('#up').hidden = false;
   chosen = null; fileIn.value = ''; $('#fname').textContent = ''; $('#go').disabled = true; $('#bpm').value = '';
 });
 

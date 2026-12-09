@@ -4,7 +4,7 @@
 App 100 % en el navegador: cargas una canción, la analiza (tempo, tonalidad), separa stems y genera un pack de samples (breaks, loops de bajo/instrumentos, golpes de batería, notas de bajo, acordes). Todo mono, normalizado a -1 dBFS, nombres con tempo, ZIP por carpetas, con lista previa para escuchar y excluir.
 
 ## Arquitectura
-Tres archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`. `spb-standalone.html` es una copia de un solo archivo para probar en local/móvil.
+Archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`, `cut.js` (pestaña Separar sonidos y exportar a MPC/SP-404MK2/ScratchHead) y `mpc.js` (plantilla .xpj de la MPC Sample). `spb-standalone.html` es una copia de un solo archivo para probar en local/móvil.
 - worker.js: DSP puro (FFT, onsets, tempo, tonalidad, loops, golpes, HPSS, escaneo de batería sola).
 - app.js: interfaz, decodificación, Demucs (onnxruntime-web, opcional), previsualización, ZIP.
 
@@ -15,6 +15,7 @@ Tres archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`. `s
 3. Estructura de tres archivos + versión standalone para pruebas locales.
 
 ## Historial
+- **26.12.35 (09-12-2026): SP Bank Head (Sample Pack Builder) — pestaña «✂️ Separar sonidos»** (`cut.js`, `mpc.js`): una pista larga (vinilo de scratch, disco de breaks, notas de un instrumento, golpes de batería) se parte en sonidos y se quitan los repetidos (huella de 12 bandas × 8 trozos; golpes con el espectro del ataque). Tipo a elegir o «No lo sé» (detecta notas/breaks/golpes/efectos). Notas: YIN, una muestra por nota, escala y rango; instrumento elegido (bajo, guitarra acústica/eléctrica, contrabajo, teclado, órgano, sinte, baterías, banjo, otro con texto) o adivinado por ataque/caída/brillo (aproximado). Breaks: tempo, primer tiempo por los graves, compases por huella rítmica (16 semicorcheas × 3 bandas), cambia de break cuando un compás no se parece a los anteriores, se queda con el ciclo que se repite (1/2/4/8 compases) y quita breaks repetidos. Entrada: archivo, enlace (SH.media), otras apps y grabar de cualquier entrada (con medidor). Resultado como pack (misma lista, ZIP) y nuevo botón «Para la máquina»: MPC Sample (.xpj, plantilla de SampledHead App, o directo por Melodee), SP-404MK2 (IMPORT, 48 kHz, bancos A–J) y ScratchHead (Melodee/Samples/ScratchHead/<pack>/A–D con el pad 4 libre, `scratchhead-banco.txt` para una carga del banco entero en una versión futura del plugin). También sirve para los packs de canciones.
 - **26.12.31 (05-12-2026): Stems (Editor, CrazyHead, SP Bank Head)**: el modelo Demucs 6s (fp16weights) con onnxruntime-web 1.20.1 falla siempre al crearse en WASM con optimización 'all'/'basic'/'extended' (lanza un número, p. ej. 2425937888, y luego «Aborted()»); solo funciona con `graphOptimizationLevel:'disabled'`. Ahora se usa siempre 'disabled' en WASM. El Editor además reinicia el motor solo (recarga ort con otra URL) tras un fallo, sin recargar la página.
 - **26.12.0** (01-12-2026): **versión común de Sampled Head.** Todas las apps (web, escritorio, plataforma, Android y portal) llevan el mismo número AA.MM.N y avanza en todas con cada entrega (`SH-apps/scripts/version.py --next`). Los plugins VST y MPC siguen con su número.
 - **v18** (01-12-2026): soltar un audio en cualquier sitio de la app lo carga (antes solo en la zona/pad; fuera, el navegador abría el archivo y te sacaba de la app).
@@ -35,6 +36,7 @@ Tres archivos en el repo (GitHub Pages): `index.html`, `app.js`, `worker.js`. `s
 - v12: instalable como app (PWA): `manifest.json`, `icon-192.png`, `icon-512.png`, `sw.js`. Estos 4 archivos van al repo junto a los tres principales.
 
 ## Límites conocidos
+- Separar sonidos: probado solo con audio sintético (6 efectos con repeticiones, 2 breaks a 95 BPM, escala de Do en bajo, bombo/caja/charles) y la grabación con un micrófono simulado; no con vinilos reales. El instrumento adivinado es aproximado. ScratchHead todavía no carga un banco entero de una vez: hay que elegir cada .wav en su navegador (el `scratchhead-banco.txt` queda preparado para una versión del plugin que lo lea). Breaks en 4/4.
 - En móvil la separación con IA no es viable (memoria); solo separación rápida.
 - El modo de 6 stems (modelo StemSplitio/htdemucs-6s-onnx) solo se probó con un motor simulado; si falla cae a 4 stems y genera informe. Separa piano, no cualquier teclado.
 - La separación de piezas de batería es por DSP (máscaras por bandas), no un modelo de IA: hay algo de sangrado entre piezas.

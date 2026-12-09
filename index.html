@@ -95,6 +95,14 @@
   #dock input { width:200px; }
   .loopmark { font-size:11px; color:var(--accent); border:1px solid #1f4d47; border-radius:5px; padding:0 5px; margin-left:4px; }
   [hidden] { display:none !important; }
+  #tabs { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+  #tabs button { border-radius:99px; padding:7px 14px; }
+  #tabs button.on { background:var(--accent); color:#06231f; border-color:var(--accent); font-weight:700; }
+  .meter { height:8px; background:var(--panel2); border-radius:99px; overflow:hidden; flex:1; min-width:80px; }
+  .meter > div { height:100%; width:0; background:var(--accent); }
+  #expmenu { position:absolute; bottom:52px; right:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px; display:flex; flex-direction:column; gap:4px; min-width:250px; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  #expmenu button { text-align:left; }
+  #expmenu small { display:block; color:var(--muted); font-size:11px; }
   @media (max-width:720px) {
     .row { flex-wrap:wrap; row-gap:4px; }
     .wave { flex:1; width:auto; min-width:90px; }
@@ -117,6 +125,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
 </header>
 
 <main>
+  <nav id="tabs"><button data-t="song" class="on">🎵 Canción → pack</button><button data-t="cut">✂️ Separar sonidos</button></nav>
   <div id="error" class="err" hidden></div>
   <div id="repbar" class="warn" hidden><span id="repmsg"></span> <button id="repbtn" class="small">Descargar informe (.txt)</button> <span class="stage">Envíaselo a Claude para corregirlo.</span></div>
 
@@ -152,6 +161,50 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     </div>
   </section>
 
+  <section id="cut" class="card" hidden>
+    <div class="sub" style="margin:0 0 10px">Una pista larga con muchos sonidos (un vinilo de scratch, un disco de breaks, una toma con notas de un instrumento…): los separa, quita los repetidos y deja uno de cada.</div>
+    <div class="opts" style="margin-top:0">
+      <label class="f">¿Qué hay en la pista?
+        <select id="ckind" style="width:270px">
+          <option value="fx">Efectos de scratch / sonidos sueltos</option>
+          <option value="breaks">Breaks de batería</option>
+          <option value="notes">Notas de un instrumento</option>
+          <option value="auto">No lo sé (que lo detecte)</option>
+        </select>
+      </label>
+      <label class="f" id="cinstf">Instrumento
+        <select id="cinst" style="width:220px">
+          <option value="auto">No lo sé (que lo detecte)</option><option value="bass">Bajo</option><option value="ac_guitar">Guitarra acústica</option>
+          <option value="el_guitar">Guitarra eléctrica</option><option value="upright">Contrabajo</option><option value="keys">Teclado / piano</option>
+          <option value="organ">Órgano</option><option value="synth">Sintetizador</option><option value="drums">Baterías (golpes sueltos)</option>
+          <option value="banjo">Banjo</option><option value="other">Otro…</option>
+        </select>
+      </label>
+      <label class="f" id="cotherf"><span>&nbsp;</span><input id="cother" type="text" maxlength="30" placeholder="¿Qué instrumento?" style="width:180px" hidden></label>
+      <label class="f" id="cbpmf">BPM (opcional)<input id="cbpm" type="number" min="60" max="200" step="0.1" placeholder="auto" style="width:100px"></label>
+      <label class="f">Separar
+        <select id="csens" style="width:170px"><option value="norm">Normal</option><option value="more">Más (sonidos pegados)</option><option value="less">Menos (no partir)</option></select>
+      </label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input id="cdedup" type="checkbox" checked> Quitar repetidos</label>
+    </div>
+    <div id="cdrop" class="drop" tabindex="0" style="margin-top:14px">
+      <b>Arrastra aquí la pista o haz clic para elegirla</b>
+      mp3, wav, flac, m4a, ogg… · hasta 40 min en ordenador (10 en el móvil)
+      <div id="cfname" class="file"></div>
+      <input id="cfile" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff,.wma" hidden>
+    </div>
+    <div id="curlbox" style="margin:8px 0"></div>
+    <div class="opts" style="align-items:center;margin-top:6px">
+      <label class="f">Grabar desde<select id="crdev" style="width:260px"><option value="">Entrada por defecto</option></select></label>
+      <button id="crgo">● Grabar</button><span id="crtime" class="stage">0:00</span><div class="meter" id="crmeter"><div></div></div>
+    </div>
+    <div class="opts">
+      <label class="f">Nombre del pack<input id="cpack" type="text" placeholder="(por defecto, el nombre del archivo)" maxlength="60" style="width:280px"></label>
+      <button id="cgo" class="primary" disabled>Separar sonidos</button>
+    </div>
+    <div class="hint">También puedes mandarle audio desde otras apps de Sampled Head (☰ Menú → Otras apps). Todo se procesa en tu dispositivo.</div>
+  </section>
+
   <div id="mobilehint" class="warn" hidden>En el móvil la separación con IA (Demucs) no es viable por memoria: se usa la separación rápida y solo los primeros 3 min. Para resultados buenos usa la app en un ordenador.</div>
   <section id="prog" class="card" hidden>
     <div class="stage"><b id="pfile"></b></div>
@@ -179,11 +232,19 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     <div class="sp"></div>
     <label class="f" style="flex-direction:row;align-items:center;gap:8px">Pack <input id="packname2" type="text" maxlength="60"></label>
     <button id="newbtn">Nueva canción</button>
+    <span id="dockmsg" class="stage"></span>
+    <div style="position:relative"><button id="expdev">Para la máquina ▾</button>
+      <div id="expmenu" hidden>
+        <button data-k="mpc">MPC Sample (proyecto .xpj)<small>64 pads · zip para la tarjeta</small></button>
+        <button data-k="melodee">MPC Sample por Melodee<small>directo por USB-C (programa de escritorio o Android)</small></button>
+        <button data-k="mk2">SP-404MK2 (carpeta IMPORT)<small>WAV 48 kHz · bancos A–J</small></button>
+        <button data-k="scratch">ScratchHead (MPC Sample)<small>bancos A–D, el pad 4 libre para el corte</small></button>
+      </div></div>
     <button id="export" class="primary">Descargar ZIP</button>
   </div>
 </div>
 
-<div style="text-align:center;color:#8c94a8;font-size:12px;padding:0 0 90px">Sample Pack Builder v14 · By SampledHead</div>
+<div id="spbver" style="text-align:center;color:#8c94a8;font-size:12px;padding:0 0 90px">Sample Pack Builder · By SampledHead</div>
 <script>
 (function () {
   function msg(t) { var e = document.getElementById('error'); if (e) { e.textContent = t; e.hidden = false; } }
@@ -193,22 +254,24 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
 })();
 </script>
 <script src="app.js" defer></script>
+<script src="mpc.js" defer></script>
+<script src="cut.js" defer></script>
 <script src="sh-core.js"></script>
 <script>/* v14: conexión con todas las apps (sh-core): recibe una canción o un stem y lo deja listo para hacer el pack */
 document.addEventListener('DOMContentLoaded',()=>{
   if(!window.SH)return;
   SH.ui.dock({me:'spb',pos:'right',kinds:['stem','loop'],provide:null,sendHint:'Esta app hace packs (ZIP); para enviar sonidos sueltos usa el sampler',
-    accept:async list=>{const it=list.find(x=>x.wav);if(!it||typeof setFile!=='function')return false;setFile(SH.toFile(it));window.scrollTo({top:0,behavior:'smooth'});return true}});
+    accept:async list=>{const it=list.find(x=>x.wav);if(!it||typeof setFile!=='function')return false;const f=SH.toFile(it);if(typeof curTab==='function'&&curTab()==='cut')setCutFile(f);else setFile(f);window.scrollTo({top:0,behavior:'smooth'});return true}});
 });
 </script>
 <script>
 /* v15: menú común «☰ Menú» de todas las apps (sh-core 1.5.0). «⇄ Apps» va dentro (Otras apps). */
 document.addEventListener('DOMContentLoaded',()=>{
   if(!window.SH||!SH.ui||!SH.ui.menu)return;
-  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.34'});
+  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.35'});
   SH.ui.menu({
-    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.34').replace(/^v/,''),button:'auto',
-    importar:[{icon:'🎵',click:'#file',label:'Elegir la canción'}],
+    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.35').replace(/^v/,''),button:'auto',
+    importar:[{icon:'🎵',click:'#file',label:'Elegir la canción'},{icon:'✂️',click:'#cfile',label:'Separar sonidos de una pista larga'}],
     exportar:[{icon:'⬇',click:'#export',label:'Descargar el pack (ZIP)',hint:'Primero «Analizar y extraer»'}],
     report:()=>{const b=document.getElementById('repbtn');if(b&&!document.getElementById('repbar').hidden)b.click();else SH.report.download('informe manual');}
   });
