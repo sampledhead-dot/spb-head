@@ -244,7 +244,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
     <span id="dockmsg" class="stage"></span>
     <div style="position:relative"><button id="expdev">Para la máquina ▾</button>
       <div id="expmenu" hidden>
-        <button data-k="mpc">MPC Sample (proyecto .xpj)<small>64 pads · zip para la tarjeta</small></button>
+        <button data-k="mpc">MPC Sample (proyecto .xpj)<small>128 pads (bancos A–H) · zip para la tarjeta</small></button>
         <button data-k="melodee">MPC Sample por Melodee<small>directo por USB-C (programa de escritorio o Android)</small></button>
         <button data-k="mk2">SP-404MK2 (carpeta IMPORT)<small>WAV 48 kHz · bancos A–J</small></button>
         <button data-k="scratch">ScratchHead (MPC Sample)<small>bancos A–D, el pad 4 libre para el corte</small></button>
@@ -1275,7 +1275,7 @@ if (typeof module !== 'undefined') module.exports = API;
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v26.12.38';
+const VERSION = 'v26.12.39';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -1893,7 +1893,7 @@ async function mpcTpl(){
   }
   return mpcT;
 }
-/* items: {pad:0..63, name, frames, grp:0|1|2}; devuelve el texto JSON del proyecto */
+/* items: {pad:0..127, name, frames, grp:0|1|2}; devuelve el texto JSON del proyecto */
 async function mpcJson(items,kit){
   const T=await mpcTpl(),esc=JSON.stringify(kit).slice(1,-1);
   const P=JSON.parse(T.shell.split('@KIT@').join(esc));
@@ -2509,16 +2509,16 @@ async function exportDevice(kind) {
   const pack = safeName($('#packname2').value), enc = new TextEncoder(); showError('');
   try {
     if (kind === 'mpc' || kind === 'melodee') {
-      const list = it.slice(0, 64); const seen = new Set();
+      const list = it.slice(0, 128); const seen = new Set();
       const items = list.map((x, k) => { let n = ascii(x.name).slice(0, 40) || 'pad', j = 2; while (seen.has(n.toLowerCase())) n = ascii(x.name).slice(0, 36) + ' ' + j++; seen.add(n.toLowerCase()); return { pad: k, name: n, frames: x.s.audio.length, grp: 0, data: wav16(x.s.audio, SR) }; });
       const M = window.SH && SH.melodee, can = kind === 'melodee' && M && M.can();
       const nm = can ? await M.freeName('MPC-Sample/Projects', pack, ['.xpj', '_[ProjectData]']) : pack;
       const xpj = await gz(enc.encode(MPC_HEAD + await mpcJson(items, nm)));
       const files = [{ name: nm + '.xpj', data: xpj }, ...items.map((x) => ({ name: nm + '_[ProjectData]/' + x.name + '.wav', data: x.data }))];
-      const readme = ['Sample Pack Builder -> MPC Sample · ' + nm, '', 'Copia ' + nm + '.xpj y la carpeta ' + nm + '_[ProjectData] en la carpeta de proyectos de la tarjeta (con Melodee: MPC-Sample/Projects).', 'En la MPC: Projects -> ' + nm + ' -> Load.', '', 'Pads:', ...items.map((x) => '  ' + BK[x.pad >> 4] + String((x.pad & 15) + 1).padStart(2, '0') + '  ' + x.name), it.length > 64 ? '\n(La MPC Sample tiene 64 pads: se han dejado fuera ' + (it.length - 64) + ' sonidos.)' : ''].join('\r\n');
+      const readme = ['Sample Pack Builder -> MPC Sample · ' + nm, '', 'Copia ' + nm + '.xpj y la carpeta ' + nm + '_[ProjectData] en la carpeta de proyectos de la tarjeta (con Melodee: MPC-Sample/Projects).', 'En la MPC: Projects -> ' + nm + ' -> Load.', '', 'Pads:', ...items.map((x) => '  ' + BK[x.pad >> 4] + String((x.pad & 15) + 1).padStart(2, '0') + '  ' + x.name), it.length > 128 ? '\n(Un proyecto de la MPC Sample tiene 128 pads, 8 bancos A-H: se han dejado fuera ' + (it.length - 128) + ' sonidos.)' : ''].join('\r\n');
       if (can) { await M.send('MPC-Sample/Projects', files, (i, n) => setDockMsg('Enviando a Melodee… ' + i + '/' + n)); setDockMsg('En la MPC: Projects → ' + nm + ' → Load'); return; }
       files.push({ name: 'LEEME_MPC.txt', data: enc.encode(readme) });
-      saveBlobAs(makeZip(files), nm + '_MPC-Sample.zip'); setDockMsg(it.length > 64 ? 'MPC: solo caben 64 pads' : 'Descargado para la MPC Sample');
+      saveBlobAs(makeZip(files), nm + '_MPC-Sample.zip'); setDockMsg(it.length > 128 ? 'MPC: solo caben 128 pads (A–H)' : 'Descargado para la MPC Sample');
     } else if (kind === 'mk2') {
       const list = it.slice(0, 160), dir = ascii(pack).slice(0, 24) || 'Pack';
       const files = list.map((x, k) => ({ name: `IMPORT/${dir}/${BK[k >> 4]}/${String((k & 15) + 1).padStart(2, '0')}_${ascii(x.name).slice(0, 24)}.wav`, data: wav16(resampleTo(padMin(x.s.audio), 48000), 48000), k }));
@@ -2823,9 +2823,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* v15: menú común «☰ Menú» de todas las apps (sh-core 1.5.0). «⇄ Apps» va dentro (Otras apps). */
 document.addEventListener('DOMContentLoaded',()=>{
   if(!window.SH||!SH.ui||!SH.ui.menu)return;
-  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.38'});
+  SH.report.install({me:'spb',version:()=>typeof VERSION!=='undefined'?VERSION:'v26.12.39'});
   SH.ui.menu({
-    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.38').replace(/^v/,''),button:'auto',
+    me:'spb',version:()=>(typeof VERSION!=='undefined'?VERSION:'v26.12.39').replace(/^v/,''),button:'auto',
     importar:[{icon:'📂',click:'#pjopen2',label:'Mis proyectos (abrir)'},{icon:'🎵',click:'#file',label:'Elegir la canción'},{icon:'✂️',click:'#cfile',label:'Separar sonidos de una pista larga'}],
     exportar:[{icon:'💾',click:'#pjsave',label:'Guardar proyecto (Ctrl+S)'},{icon:'⬇',click:'#export',label:'Descargar el pack (ZIP)',hint:'Primero «Analizar y extraer»'}],
     report:()=>{const b=document.getElementById('repbtn');if(b&&!document.getElementById('repbar').hidden)b.click();else SH.report.download('informe manual');}

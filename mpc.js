@@ -10,7 +10,7 @@ async function mpcTpl(){
   }
   return mpcT;
 }
-/* items: {pad:0..63, name, frames, grp:0|1|2}; devuelve el texto JSON del proyecto */
+/* items: {pad:0..127, name, frames, grp:0|1|2}; devuelve el texto JSON del proyecto */
 async function mpcJson(items,kit){
   const T=await mpcTpl(),esc=JSON.stringify(kit).slice(1,-1);
   const P=JSON.parse(T.shell.split('@KIT@').join(esc));

@@ -583,16 +583,16 @@ async function exportDevice(kind) {
   const pack = safeName($('#packname2').value), enc = new TextEncoder(); showError('');
   try {
     if (kind === 'mpc' || kind === 'melodee') {
-      const list = it.slice(0, 64); const seen = new Set();
+      const list = it.slice(0, 128); const seen = new Set();
       const items = list.map((x, k) => { let n = ascii(x.name).slice(0, 40) || 'pad', j = 2; while (seen.has(n.toLowerCase())) n = ascii(x.name).slice(0, 36) + ' ' + j++; seen.add(n.toLowerCase()); return { pad: k, name: n, frames: x.s.audio.length, grp: 0, data: wav16(x.s.audio, SR) }; });
       const M = window.SH && SH.melodee, can = kind === 'melodee' && M && M.can();
       const nm = can ? await M.freeName('MPC-Sample/Projects', pack, ['.xpj', '_[ProjectData]']) : pack;
       const xpj = await gz(enc.encode(MPC_HEAD + await mpcJson(items, nm)));
       const files = [{ name: nm + '.xpj', data: xpj }, ...items.map((x) => ({ name: nm + '_[ProjectData]/' + x.name + '.wav', data: x.data }))];
-      const readme = ['Sample Pack Builder -> MPC Sample · ' + nm, '', 'Copia ' + nm + '.xpj y la carpeta ' + nm + '_[ProjectData] en la carpeta de proyectos de la tarjeta (con Melodee: MPC-Sample/Projects).', 'En la MPC: Projects -> ' + nm + ' -> Load.', '', 'Pads:', ...items.map((x) => '  ' + BK[x.pad >> 4] + String((x.pad & 15) + 1).padStart(2, '0') + '  ' + x.name), it.length > 64 ? '\n(La MPC Sample tiene 64 pads: se han dejado fuera ' + (it.length - 64) + ' sonidos.)' : ''].join('\r\n');
+      const readme = ['Sample Pack Builder -> MPC Sample · ' + nm, '', 'Copia ' + nm + '.xpj y la carpeta ' + nm + '_[ProjectData] en la carpeta de proyectos de la tarjeta (con Melodee: MPC-Sample/Projects).', 'En la MPC: Projects -> ' + nm + ' -> Load.', '', 'Pads:', ...items.map((x) => '  ' + BK[x.pad >> 4] + String((x.pad & 15) + 1).padStart(2, '0') + '  ' + x.name), it.length > 128 ? '\n(Un proyecto de la MPC Sample tiene 128 pads, 8 bancos A-H: se han dejado fuera ' + (it.length - 128) + ' sonidos.)' : ''].join('\r\n');
       if (can) { await M.send('MPC-Sample/Projects', files, (i, n) => setDockMsg('Enviando a Melodee… ' + i + '/' + n)); setDockMsg('En la MPC: Projects → ' + nm + ' → Load'); return; }
       files.push({ name: 'LEEME_MPC.txt', data: enc.encode(readme) });
-      saveBlobAs(makeZip(files), nm + '_MPC-Sample.zip'); setDockMsg(it.length > 64 ? 'MPC: solo caben 64 pads' : 'Descargado para la MPC Sample');
+      saveBlobAs(makeZip(files), nm + '_MPC-Sample.zip'); setDockMsg(it.length > 128 ? 'MPC: solo caben 128 pads (A–H)' : 'Descargado para la MPC Sample');
     } else if (kind === 'mk2') {
       const list = it.slice(0, 160), dir = ascii(pack).slice(0, 24) || 'Pack';
       const files = list.map((x, k) => ({ name: `IMPORT/${dir}/${BK[k >> 4]}/${String((k & 15) + 1).padStart(2, '0')}_${ascii(x.name).slice(0, 24)}.wav`, data: wav16(resampleTo(padMin(x.s.audio), 48000), 48000), k }));
