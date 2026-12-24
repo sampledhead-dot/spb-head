@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v26.12.94';
+const VERSION = 'v26.12.95';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -35,7 +35,7 @@ async function buildReport(err, where) {
   add('Pantalla', `${screen.width}x${screen.height} @${window.devicePixelRatio}`); add('URL', location.origin + location.pathname);
   add('Protocolo', location.protocol); add('Contexto seguro', self.isSecureContext); add('Aislamiento COOP/COEP', self.crossOriginIsolated);
   add('Modo de proceso', inlineMode ? 'hilo principal (sin Worker)' : 'Web Worker');
-  add('AudioContext', `${actx.sampleRate} Hz, estado ${actx.state}`);
+  L.push(SHAudio.line()); add('AudioContext', `${actx.sampleRate} Hz, estado ${actx.state}`);
   try { if (performance.memory) add('Memoria JS (MB)', `usada ${(performance.memory.usedJSHeapSize / 1048576).toFixed(0)} / total ${(performance.memory.totalJSHeapSize / 1048576).toFixed(0)} / límite ${(performance.memory.jsHeapSizeLimit / 1048576).toFixed(0)}`); } catch (e) { /* */ }
   try { if (navigator.storage && navigator.storage.estimate) { const s = await navigator.storage.estimate(); add('Almacenamiento (MB)', `uso ${(s.usage / 1048576).toFixed(0)} / cuota ${(s.quota / 1048576).toFixed(0)}`); } } catch (e) { /* */ }
   try {
@@ -94,7 +94,7 @@ const CAT = Object.fromEntries(CATS.map((c) => [c.key, c]));
 /* ---------------------------------------------------------------- estado */
 let chosen = null, song = null, samples = [], excluded = new Set(), overrides = {};
 let selId = null, playId = null, raf = 0, curSrc = null, curStart = 0, curDur = 0, sepMethod = '';
-const actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
+const actx = SHAudio.create({ live: true, sampleRate: SR });
 let worker = null, inlineMode = false, wResolve = null, wProgress = null;
 const onWMsg = (e) => {
   const m = e.data;
