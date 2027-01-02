@@ -5,7 +5,7 @@
 window.__spbLoaded = true;
 const $ = (s) => document.querySelector(s);
 const SR = 44100;
-const VERSION = 'v27.01.5';
+const VERSION = 'v27.01.6';
 
 /* ---------------------------------------------------------------- diagnóstico e informes de error */
 const T0 = performance.now(), LOGS = [], TRACE = [], DIAG = {};
@@ -95,6 +95,7 @@ const CAT = Object.fromEntries(CATS.map((c) => [c.key, c]));
 let chosen = null, song = null, samples = [], excluded = new Set(), overrides = {};
 let selId = null, playId = null, raf = 0, curSrc = null, curStart = 0, curDur = 0, sepMethod = '';
 const actx = SHAudio.create({ live: true, sampleRate: SR });
+if (window.SHNat) setTimeout(() => SHNat.setup({ ctx: actx, id: 'spb-head', live: () => samples.map((x) => x._ab) }), 0);
 let worker = null, inlineMode = false, wResolve = null, wProgress = null;
 const onWMsg = (e) => {
   const m = e.data;
@@ -490,7 +491,14 @@ function play(id) {
   const s = samples.find((x) => x.id === id); if (!s) return;
   if (actx.state === 'suspended') actx.resume();
   stopSource();
-  const ab = actx.createBuffer(1, s.audio.length, SR); ab.copyToChannel(s.audio, 0);
+  let ab = s._ab; if (!ab || ab._src !== s.audio) { ab = actx.createBuffer(1, s.audio.length, SR); ab.copyToChannel(s.audio, 0); ab._src = s.audio; s._ab = ab; }
+  // 27.01.6: en la app de Android, por la salida nativa (SHNat) si está abierta (el audio web del WebView se corta en algunos móviles)
+  const loop = !!CAT[catOf(s)].loop, nid = window.SHNat && SHNat.on ? SHNat.play(ab, 0, { loop }) : 0;
+  if (nid) {
+    const v = { stop() { SHNat.stop(nid, 0); } }; curSrc = v; curStart = actx.currentTime; curDur = ab.duration; playId = id;
+    if (!loop) setTimeout(() => { if (curSrc === v) stopPlay(); }, ab.duration * 1000 + 30);
+    refresh(); setIcons(); tick(); return;
+  }
   const src = actx.createBufferSource(); src.buffer = ab; src.loop = !!CAT[catOf(s)].loop; src.connect(actx.destination);
   src.onended = () => { if (curSrc === src) stopPlay(); };
   curSrc = src; curStart = actx.currentTime; curDur = ab.duration; playId = id;
